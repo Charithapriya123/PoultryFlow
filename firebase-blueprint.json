@@ -1,0 +1,331 @@
+{
+  "entities": {
+    "CompanySettings": {
+      "title": "CompanySettings",
+      "description": "Global customizable business identity and ERP display settings managed by Admin.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 120 },
+        "currencySymbol": { "type": "string", "minLength": 1, "maxLength": 5 },
+        "taxId": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "currencySymbol", "updatedByUid", "updatedAt"]
+    },
+    "BranchDirectory": {
+      "title": "BranchDirectory",
+      "description": "Lightweight non-PII list of active branches used by branch staff when choosing transfer destinations.",
+      "type": "object",
+      "properties": {
+        "entries": { "type": "array", "description": "Bounded list (max 50) of {id, name, code, isActive}." },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entries", "updatedByUid", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted Admin role membership record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "grantedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "grantedByUid", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with Admin-managed role and branch assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["admin", "branch_staff", "pending"] },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "branchName": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "branchId", "createdAt", "updatedAt"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Physical poultry hub, wholesale depot, or retail outlet branch.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "location": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "openingBirds": { "type": "number" },
+        "openingWeightKg": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "openingBirds", "openingWeightKg", "isActive", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "BranchStaffMember": {
+      "title": "BranchStaffMember",
+      "description": "Master Gate membership doc linking an authenticated UID to a specific branch.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "assignedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "assignedByUid", "createdAt"]
+    },
+    "PoultryItem": {
+      "title": "PoultryItem",
+      "description": "Master poultry product or stock item (Live Broiler, Dressed, Skinless, Parts, Feed, Chicks).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "category": { "type": "string", "enum": ["Live", "Processed", "Feed", "Medicine", "Supplies"] },
+        "unit": { "type": "string", "enum": ["kg", "pcs", "bags", "boxes"] },
+        "defaultRate": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "unit", "defaultRate", "isActive", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Party": {
+      "title": "Party",
+      "description": "Supplier farm, hatchery, wholesale buyer, or dual trading account.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "partyType": { "type": "string", "enum": ["supplier", "buyer", "both"] },
+        "phone": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 200 },
+        "openingBalance": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "partyType", "openingBalance", "isActive", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "DailyRate": {
+      "title": "DailyRate",
+      "description": "Daily market rate board entry per poultry item (global or branch override).",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "branchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "wholesaleRate": { "type": "number" },
+        "retailRate": { "type": "number" },
+        "purchaseRate": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "branchId", "itemId", "itemName", "wholesaleRate", "retailRate", "purchaseRate", "isActive", "updatedByUid", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Branch Wholesale or Retail POS sale transaction.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "invoiceNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "channel": { "type": "string", "enum": ["wholesale", "retail_pos"] },
+        "branchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "branchName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "partyId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "itemCategory": { "type": "string", "enum": ["Live", "Processed", "Feed", "Medicine", "Supplies"] },
+        "birdsCount": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "rate": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["Paid", "Pending", "Partial"] },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "UPI", "Bank Transfer", "Credit"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "invoiceNo", "channel", "branchId", "branchName", "customerName", "itemId", "itemName", "itemCategory", "birdsCount", "weightKg", "rate", "totalAmount", "paidAmount", "paymentStatus", "paymentMethod", "notes", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Branch stock purchase (Buy Stock) from supplier farm or hatchery.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "billNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "branchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "branchName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "partyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "itemCategory": { "type": "string", "enum": ["Live", "Processed", "Feed", "Medicine", "Supplies"] },
+        "birdsCount": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "enum": ["kg", "pcs", "bags", "boxes"] },
+        "rate": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["Paid", "Pending", "Partial"] },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "UPI", "Bank Transfer", "Credit"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "billNo", "branchId", "branchName", "partyId", "supplierName", "itemId", "itemName", "itemCategory", "birdsCount", "weightKg", "quantity", "unit", "rate", "totalAmount", "paidAmount", "paymentStatus", "paymentMethod", "notes", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "ProcessingBatch": {
+      "title": "ProcessingBatch",
+      "description": "Live bird dressing/cutting batch converting live stock into processed output with yield and wastage metrics.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "batchNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "branchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "branchName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "inputItemId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "inputItemName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "inputBirds": { "type": "number" },
+        "inputWeightKg": { "type": "number" },
+        "outputItemId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "outputItemName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "outputWeightKg": { "type": "number" },
+        "wastageWeightKg": { "type": "number" },
+        "yieldPercent": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "batchNo", "branchId", "branchName", "inputItemId", "inputItemName", "inputBirds", "inputWeightKg", "outputItemId", "outputItemName", "outputWeightKg", "wastageWeightKg", "yieldPercent", "notes", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "StockTransfer": {
+      "title": "StockTransfer",
+      "description": "Inter-branch stock transfer mirrored atomically in both source and destination branch transfer subcollections.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "transferNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "direction": { "type": "string", "enum": ["outgoing", "incoming"] },
+        "fromBranchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fromBranchName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "toBranchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "toBranchName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "itemCategory": { "type": "string", "enum": ["Live", "Processed", "Feed", "Medicine", "Supplies"] },
+        "birdsCount": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "status": { "type": "string", "enum": ["in_transit", "received", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "receivedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "transferNo", "direction", "fromBranchId", "fromBranchName", "toBranchId", "toBranchName", "itemId", "itemName", "itemCategory", "birdsCount", "weightKg", "status", "notes", "createdByUid", "createdByName", "receivedByUid", "createdAt", "updatedAt"]
+    },
+    "Voucher": {
+      "title": "Voucher",
+      "description": "Financial receipt (money in) or payment (money out) voucher linked to a party or expense ledger.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "voucherNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "voucherType": { "type": "string", "enum": ["receipt", "payment"] },
+        "branchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "branchName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "partyId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "accountLedger": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "UPI", "Bank Transfer"] },
+        "amount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "voucherNo", "voucherType", "branchId", "branchName", "partyName", "accountLedger", "paymentMethod", "amount", "notes", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CompanySettings" },
+      "description": "Global company settings ('company') and active branch directory ('branchDirectory')."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted Admin allowlist keyed by Firebase Auth UID."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles storing role ('admin' | 'branch_staff' | 'pending') and assigned branchId."
+    },
+    "/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/Branch" },
+      "description": "Branch master definitions."
+    },
+    "/branches/{branchId}/staff/{uid}": {
+      "schema": { "$ref": "#/entities/BranchStaffMember" },
+      "description": "Master Gate subcollection determining which staff UIDs belong to a branch."
+    },
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/PoultryItem" },
+      "description": "Master poultry items and products catalog."
+    },
+    "/parties/{partyId}": {
+      "schema": { "$ref": "#/entities/Party" },
+      "description": "Suppliers and wholesale buyer accounts."
+    },
+    "/dailyRates/{rateId}": {
+      "schema": { "$ref": "#/entities/DailyRate" },
+      "description": "Daily market rate entries per item and branch."
+    },
+    "/branches/{branchId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Real-time Wholesale and Retail POS sales scoped to a branch."
+    },
+    "/branches/{branchId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Real-time stock purchases scoped to a branch."
+    },
+    "/branches/{branchId}/processing/{batchId}": {
+      "schema": { "$ref": "#/entities/ProcessingBatch" },
+      "description": "Real-time live-to-dressed processing batches scoped to a branch."
+    },
+    "/branches/{branchId}/transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/StockTransfer" },
+      "description": "Real-time outgoing and incoming inter-branch stock transfers."
+    },
+    "/branches/{branchId}/vouchers/{voucherId}": {
+      "schema": { "$ref": "#/entities/Voucher" },
+      "description": "Real-time financial receipts and payments scoped to a branch."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Chicken Sales and Purchase Tracker",
+  "description": "A real-time synced application for tracking chicken sales and company purchases, designed for mobile entries and seamless computer viewing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

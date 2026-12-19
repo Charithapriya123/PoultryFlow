@@ -1,0 +1,559 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL HELPER PRIMITIVES ====================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'sivasampathgottapu123@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isBranchMember(branchId) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/branches/$(branchId)/staff/$(request.auth.uid));
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isAnyNumber(val) {
+      return val is int || val is float;
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+
+    function isValidCompanySettings(data) {
+      return data.keys().hasAll(['companyName', 'tagline', 'currencySymbol', 'taxId', 'address', 'phone', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['companyName', 'tagline', 'currencySymbol', 'taxId', 'address', 'phone', 'updatedByUid', 'updatedAt']) &&
+        isValidString(data.companyName, 1, 80) &&
+        isValidString(data.tagline, 0, 120) &&
+        isValidString(data.currencySymbol, 1, 5) &&
+        isValidString(data.taxId, 0, 40) &&
+        isValidString(data.address, 0, 200) &&
+        isValidString(data.phone, 0, 30) &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBranchDirectory(data) {
+      return data.keys().hasAll(['entries', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['entries', 'updatedByUid', 'updatedAt']) &&
+        data.entries is list &&
+        data.entries.size() <= 50 &&
+        (data.entries.size() == 0 || (data.entries[0] is map && data.entries[0].keys().hasOnly(['id', 'name', 'code', 'isActive']))) &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['email', 'grantedByUid', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'grantedByUid', 'createdAt']) &&
+        isValidString(data.email, 3, 120) &&
+        isValidId(data.grantedByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'photoUrl', 'role', 'branchId', 'branchName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoUrl', 'role', 'branchId', 'branchName', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidString(data.email, 3, 120) &&
+        isValidString(data.displayName, 1, 80) &&
+        isValidString(data.photoUrl, 0, 500) &&
+        data.role in ['admin', 'branch_staff', 'pending'] &&
+        isValidString(data.branchId, 0, 128) &&
+        isValidString(data.branchName, 0, 80) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBranch(data) {
+      return data.keys().hasAll(['name', 'code', 'location', 'phone', 'openingBirds', 'openingWeightKg', 'isActive', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'code', 'location', 'phone', 'openingBirds', 'openingWeightKg', 'isActive', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isValidString(data.name, 1, 80) &&
+        isValidString(data.code, 1, 20) &&
+        isValidString(data.location, 0, 160) &&
+        isValidString(data.phone, 0, 30) &&
+        isNonNegNumber(data.openingBirds) &&
+        isNonNegNumber(data.openingWeightKg) &&
+        data.isActive is bool &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBranchStaffMember(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'assignedByUid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'assignedByUid', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isValidString(data.displayName, 1, 80) &&
+        isValidId(data.assignedByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPoultryItem(data) {
+      return data.keys().hasAll(['name', 'category', 'unit', 'defaultRate', 'isActive', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'category', 'unit', 'defaultRate', 'isActive', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isValidString(data.name, 1, 60) &&
+        data.category in ['Live', 'Processed', 'Feed', 'Medicine', 'Supplies'] &&
+        data.unit in ['kg', 'pcs', 'bags', 'boxes'] &&
+        isNonNegNumber(data.defaultRate) &&
+        data.isActive is bool &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidParty(data) {
+      return data.keys().hasAll(['name', 'partyType', 'phone', 'address', 'openingBalance', 'isActive', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'partyType', 'phone', 'address', 'openingBalance', 'isActive', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isValidString(data.name, 1, 100) &&
+        data.partyType in ['supplier', 'buyer', 'both'] &&
+        isValidString(data.phone, 0, 30) &&
+        isValidString(data.address, 0, 200) &&
+        isAnyNumber(data.openingBalance) &&
+        data.isActive is bool &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDailyRate(data) {
+      return data.keys().hasAll(['date', 'branchId', 'itemId', 'itemName', 'wholesaleRate', 'retailRate', 'purchaseRate', 'isActive', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['date', 'branchId', 'itemId', 'itemName', 'wholesaleRate', 'retailRate', 'purchaseRate', 'isActive', 'updatedByUid', 'updatedAt']) &&
+        isDateString(data.date) &&
+        isValidId(data.branchId) &&
+        isValidId(data.itemId) &&
+        isValidString(data.itemName, 1, 60) &&
+        isNonNegNumber(data.wholesaleRate) &&
+        isNonNegNumber(data.retailRate) &&
+        isNonNegNumber(data.purchaseRate) &&
+        data.isActive is bool &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSale(data) {
+      return data.keys().hasAll(['date', 'invoiceNo', 'channel', 'branchId', 'branchName', 'partyId', 'customerName', 'itemId', 'itemName', 'itemCategory', 'birdsCount', 'weightKg', 'rate', 'totalAmount', 'paidAmount', 'paymentStatus', 'paymentMethod', 'notes', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['date', 'invoiceNo', 'channel', 'branchId', 'branchName', 'partyId', 'customerName', 'itemId', 'itemName', 'itemCategory', 'birdsCount', 'weightKg', 'rate', 'totalAmount', 'paidAmount', 'paymentStatus', 'paymentMethod', 'notes', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt']) &&
+        isDateString(data.date) &&
+        isValidString(data.invoiceNo, 1, 40) &&
+        data.channel in ['wholesale', 'retail_pos'] &&
+        isValidId(data.branchId) &&
+        isValidString(data.branchName, 1, 80) &&
+        isValidString(data.partyId, 0, 128) &&
+        isValidString(data.customerName, 1, 100) &&
+        isValidId(data.itemId) &&
+        isValidString(data.itemName, 1, 60) &&
+        data.itemCategory in ['Live', 'Processed', 'Feed', 'Medicine', 'Supplies'] &&
+        isNonNegNumber(data.birdsCount) &&
+        isNonNegNumber(data.weightKg) &&
+        isNonNegNumber(data.rate) &&
+        isNonNegNumber(data.totalAmount) &&
+        isNonNegNumber(data.paidAmount) &&
+        data.paymentStatus in ['Paid', 'Pending', 'Partial'] &&
+        data.paymentMethod in ['Cash', 'UPI', 'Bank Transfer', 'Credit'] &&
+        isValidString(data.notes, 0, 300) &&
+        isValidId(data.createdByUid) &&
+        isValidString(data.createdByName, 1, 80) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPurchase(data) {
+      return data.keys().hasAll(['date', 'billNo', 'branchId', 'branchName', 'partyId', 'supplierName', 'itemId', 'itemName', 'itemCategory', 'birdsCount', 'weightKg', 'quantity', 'unit', 'rate', 'totalAmount', 'paidAmount', 'paymentStatus', 'paymentMethod', 'notes', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['date', 'billNo', 'branchId', 'branchName', 'partyId', 'supplierName', 'itemId', 'itemName', 'itemCategory', 'birdsCount', 'weightKg', 'quantity', 'unit', 'rate', 'totalAmount', 'paidAmount', 'paymentStatus', 'paymentMethod', 'notes', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt']) &&
+        isDateString(data.date) &&
+        isValidString(data.billNo, 1, 40) &&
+        isValidId(data.branchId) &&
+        isValidString(data.branchName, 1, 80) &&
+        isValidId(data.partyId) &&
+        isValidString(data.supplierName, 1, 100) &&
+        isValidId(data.itemId) &&
+        isValidString(data.itemName, 1, 60) &&
+        data.itemCategory in ['Live', 'Processed', 'Feed', 'Medicine', 'Supplies'] &&
+        isNonNegNumber(data.birdsCount) &&
+        isNonNegNumber(data.weightKg) &&
+        isNonNegNumber(data.quantity) &&
+        data.unit in ['kg', 'pcs', 'bags', 'boxes'] &&
+        isNonNegNumber(data.rate) &&
+        isNonNegNumber(data.totalAmount) &&
+        isNonNegNumber(data.paidAmount) &&
+        data.paymentStatus in ['Paid', 'Pending', 'Partial'] &&
+        data.paymentMethod in ['Cash', 'UPI', 'Bank Transfer', 'Credit'] &&
+        isValidString(data.notes, 0, 300) &&
+        isValidId(data.createdByUid) &&
+        isValidString(data.createdByName, 1, 80) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProcessingBatch(data) {
+      return data.keys().hasAll(['date', 'batchNo', 'branchId', 'branchName', 'inputItemId', 'inputItemName', 'inputBirds', 'inputWeightKg', 'outputItemId', 'outputItemName', 'outputWeightKg', 'wastageWeightKg', 'yieldPercent', 'notes', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['date', 'batchNo', 'branchId', 'branchName', 'inputItemId', 'inputItemName', 'inputBirds', 'inputWeightKg', 'outputItemId', 'outputItemName', 'outputWeightKg', 'wastageWeightKg', 'yieldPercent', 'notes', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt']) &&
+        isDateString(data.date) &&
+        isValidString(data.batchNo, 1, 40) &&
+        isValidId(data.branchId) &&
+        isValidString(data.branchName, 1, 80) &&
+        isValidId(data.inputItemId) &&
+        isValidString(data.inputItemName, 1, 60) &&
+        isNonNegNumber(data.inputBirds) &&
+        isNonNegNumber(data.inputWeightKg) &&
+        isValidId(data.outputItemId) &&
+        isValidString(data.outputItemName, 1, 60) &&
+        isNonNegNumber(data.outputWeightKg) &&
+        isNonNegNumber(data.wastageWeightKg) &&
+        isNonNegNumber(data.yieldPercent) &&
+        data.yieldPercent <= 100 &&
+        isValidString(data.notes, 0, 300) &&
+        isValidId(data.createdByUid) &&
+        isValidString(data.createdByName, 1, 80) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStockTransfer(data) {
+      return data.keys().hasAll(['date', 'transferNo', 'direction', 'fromBranchId', 'fromBranchName', 'toBranchId', 'toBranchName', 'itemId', 'itemName', 'itemCategory', 'birdsCount', 'weightKg', 'status', 'notes', 'createdByUid', 'createdByName', 'receivedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['date', 'transferNo', 'direction', 'fromBranchId', 'fromBranchName', 'toBranchId', 'toBranchName', 'itemId', 'itemName', 'itemCategory', 'birdsCount', 'weightKg', 'status', 'notes', 'createdByUid', 'createdByName', 'receivedByUid', 'createdAt', 'updatedAt']) &&
+        isDateString(data.date) &&
+        isValidString(data.transferNo, 1, 40) &&
+        data.direction in ['outgoing', 'incoming'] &&
+        isValidId(data.fromBranchId) &&
+        isValidString(data.fromBranchName, 1, 80) &&
+        isValidId(data.toBranchId) &&
+        isValidString(data.toBranchName, 1, 80) &&
+        data.fromBranchId != data.toBranchId &&
+        isValidId(data.itemId) &&
+        isValidString(data.itemName, 1, 60) &&
+        data.itemCategory in ['Live', 'Processed', 'Feed', 'Medicine', 'Supplies'] &&
+        isNonNegNumber(data.birdsCount) &&
+        isNonNegNumber(data.weightKg) &&
+        data.status in ['in_transit', 'received', 'cancelled'] &&
+        isValidString(data.notes, 0, 300) &&
+        isValidId(data.createdByUid) &&
+        isValidString(data.createdByName, 1, 80) &&
+        isValidString(data.receivedByUid, 0, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVoucher(data) {
+      return data.keys().hasAll(['date', 'voucherNo', 'voucherType', 'branchId', 'branchName', 'partyId', 'partyName', 'accountLedger', 'paymentMethod', 'amount', 'notes', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['date', 'voucherNo', 'voucherType', 'branchId', 'branchName', 'partyId', 'partyName', 'accountLedger', 'paymentMethod', 'amount', 'notes', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt']) &&
+        isDateString(data.date) &&
+        isValidString(data.voucherNo, 1, 40) &&
+        data.voucherType in ['receipt', 'payment'] &&
+        isValidId(data.branchId) &&
+        isValidString(data.branchName, 1, 80) &&
+        isValidString(data.partyId, 0, 128) &&
+        isValidString(data.partyName, 1, 100) &&
+        isValidString(data.accountLedger, 1, 60) &&
+        data.paymentMethod in ['Cash', 'UPI', 'Bank Transfer'] &&
+        isNonNegNumber(data.amount) &&
+        isValidString(data.notes, 0, 300) &&
+        isValidId(data.createdByUid) &&
+        isValidString(data.createdByName, 1, 80) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    // 1. Global Settings ('company' and 'branchDirectory')
+    match /settings/{settingId} {
+      allow get: if isVerifiedUser() && isValidId(settingId) && (settingId == 'company' || settingId == 'branchDirectory');
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(settingId) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        ((settingId == 'company' && isValidCompanySettings(incoming())) ||
+         (settingId == 'branchDirectory' && isValidBranchDirectory(incoming())));
+      allow update: if isAdmin() && isValidId(settingId) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        ((settingId == 'company' && isValidCompanySettings(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'tagline', 'currencySymbol', 'taxId', 'address', 'phone', 'updatedByUid', 'updatedAt'])) ||
+         (settingId == 'branchDirectory' && isValidBranchDirectory(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['entries', 'updatedByUid', 'updatedAt'])));
+      allow delete: if false;
+    }
+
+    // 2. Trusted Admins Allowlist
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminRecord(incoming()) &&
+        incoming().grantedByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    // 3. User Profiles (Strict PII Isolation & Anti-Self-Escalation)
+    match /users/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(uid) && isValidUserProfile(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && (incoming().role == 'admin' || incoming().role == 'branch_staff' || incoming().role == 'pending')) ||
+          (isOwner(uid) && incoming().role == 'pending' && incoming().branchId == '' && incoming().branchName == '' && incoming().email == request.auth.token.email)
+        );
+      allow update: if isVerifiedUser() && isValidId(uid) && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'branchId', 'branchName', 'displayName', 'updatedAt'])) ||
+          (isOwner(uid) && incoming().role == existing().role && incoming().branchId == existing().branchId && incoming().branchName == existing().branchName &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    // 4. Master Poultry Items
+    match /items/{itemId} {
+      allow get: if isVerifiedUser() && isValidId(itemId) && (isAdmin() || existing().isActive == true);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isActive == true);
+      allow create: if isAdmin() && isValidId(itemId) && isValidPoultryItem(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(itemId) && isValidPoultryItem(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'unit', 'defaultRate', 'isActive', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    // 5. Master Parties (Suppliers & Buyers - Admin Managed)
+    match /parties/{partyId} {
+      allow get: if isVerifiedUser() && isValidId(partyId) && (isAdmin() || existing().isActive == true);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isActive == true);
+      allow create: if isAdmin() && isValidId(partyId) && isValidParty(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(partyId) && isValidParty(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'partyType', 'phone', 'address', 'openingBalance', 'isActive', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(partyId);
+    }
+
+    // 6. Daily Market Rates
+    match /dailyRates/{rateId} {
+      allow get: if isVerifiedUser() && isValidId(rateId) && (isAdmin() || existing().isActive == true);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isActive == true);
+      allow create: if isAdmin() && isValidId(rateId) && isValidDailyRate(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(rateId) && isValidDailyRate(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['date', 'branchId', 'itemId', 'itemName', 'wholesaleRate', 'retailRate', 'purchaseRate', 'isActive', 'updatedByUid', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(rateId);
+    }
+
+    // 7. Branches & Branch-Scoped Operational Subcollections (Master Gate)
+    match /branches/{branchId} {
+      allow get: if isVerifiedUser() && isValidId(branchId) && (isAdmin() || isBranchMember(branchId));
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(branchId) && isValidBranch(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(branchId) && isValidBranch(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'location', 'phone', 'openingBirds', 'openingWeightKg', 'isActive', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(branchId);
+
+      // 7a. Branch Staff Master Gate
+      match /staff/{uid} {
+        allow get: if isVerifiedUser() && isValidId(branchId) && isValidId(uid) && (isAdmin() || isOwner(uid));
+        allow list: if isAdmin();
+        allow create: if isAdmin() && isValidId(branchId) && isValidId(uid) && isValidBranchStaffMember(incoming()) &&
+          incoming().uid == uid &&
+          incoming().assignedByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/branches/$(branchId));
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(branchId) && isValidId(uid);
+      }
+
+      // 7b. Branch Sales (Wholesale & Retail POS)
+      match /sales/{saleId} {
+        allow get: if isVerifiedUser() && isValidId(branchId) && isValidId(saleId) && (isAdmin() || isBranchMember(branchId));
+        allow list: if isVerifiedUser() && isValidId(branchId) && (isAdmin() || isBranchMember(branchId));
+        allow create: if isVerifiedUser() && isValidId(branchId) && isValidId(saleId) && isValidSale(incoming()) &&
+          incoming().branchId == branchId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/branches/$(branchId)) &&
+          (isAdmin() || isBranchMember(branchId));
+        allow update: if isVerifiedUser() && isValidId(branchId) && isValidId(saleId) && isValidSale(incoming()) &&
+          incoming().branchId == existing().branchId &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'customerName', 'partyId', 'itemId', 'itemName', 'itemCategory', 'birdsCount', 'weightKg', 'rate', 'totalAmount', 'paidAmount', 'paymentStatus', 'paymentMethod', 'notes', 'updatedAt'])) ||
+            (isBranchMember(branchId) && incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'paymentStatus', 'paymentMethod', 'notes', 'updatedAt']))
+          );
+        allow delete: if isAdmin() && isValidId(branchId) && isValidId(saleId);
+      }
+
+      // 7c. Branch Purchases (Buy Stock)
+      match /purchases/{purchaseId} {
+        allow get: if isVerifiedUser() && isValidId(branchId) && isValidId(purchaseId) && (isAdmin() || isBranchMember(branchId));
+        allow list: if isVerifiedUser() && isValidId(branchId) && (isAdmin() || isBranchMember(branchId));
+        allow create: if isVerifiedUser() && isValidId(branchId) && isValidId(purchaseId) && isValidPurchase(incoming()) &&
+          incoming().branchId == branchId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/branches/$(branchId)) &&
+          (isAdmin() || isBranchMember(branchId));
+        allow update: if isVerifiedUser() && isValidId(branchId) && isValidId(purchaseId) && isValidPurchase(incoming()) &&
+          incoming().branchId == existing().branchId &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'partyId', 'supplierName', 'itemId', 'itemName', 'itemCategory', 'birdsCount', 'weightKg', 'quantity', 'unit', 'rate', 'totalAmount', 'paidAmount', 'paymentStatus', 'paymentMethod', 'notes', 'updatedAt'])) ||
+            (isBranchMember(branchId) && incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'paymentStatus', 'paymentMethod', 'notes', 'updatedAt']))
+          );
+        allow delete: if isAdmin() && isValidId(branchId) && isValidId(purchaseId);
+      }
+
+      // 7d. Branch Processing Batches
+      match /processing/{batchId} {
+        allow get: if isVerifiedUser() && isValidId(branchId) && isValidId(batchId) && (isAdmin() || isBranchMember(branchId));
+        allow list: if isVerifiedUser() && isValidId(branchId) && (isAdmin() || isBranchMember(branchId));
+        allow create: if isVerifiedUser() && isValidId(branchId) && isValidId(batchId) && isValidProcessingBatch(incoming()) &&
+          incoming().branchId == branchId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/branches/$(branchId)) &&
+          (isAdmin() || isBranchMember(branchId));
+        allow update: if isAdmin() && isValidId(branchId) && isValidId(batchId) && isValidProcessingBatch(incoming()) &&
+          incoming().branchId == existing().branchId &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['inputBirds', 'inputWeightKg', 'outputWeightKg', 'wastageWeightKg', 'yieldPercent', 'notes', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(branchId) && isValidId(batchId);
+      }
+
+      // 7e. Branch Stock Transfers (Atomic Mirror + Terminal State Lock)
+      match /transfers/{transferId} {
+        allow get: if isVerifiedUser() && isValidId(branchId) && isValidId(transferId) && (isAdmin() || isBranchMember(branchId));
+        allow list: if isVerifiedUser() && isValidId(branchId) && (isAdmin() || isBranchMember(branchId));
+        allow create: if isVerifiedUser() && isValidId(branchId) && isValidId(transferId) && isValidStockTransfer(incoming()) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().status == 'in_transit' &&
+          incoming().receivedByUid == '' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/branches/$(incoming().fromBranchId)) &&
+          exists(/databases/$(database)/documents/branches/$(incoming().toBranchId)) &&
+          (isAdmin() || isBranchMember(incoming().fromBranchId)) &&
+          (
+            (incoming().direction == 'outgoing' && branchId == incoming().fromBranchId &&
+              existsAfter(/databases/$(database)/documents/branches/$(incoming().toBranchId)/transfers/$(transferId))) ||
+            (incoming().direction == 'incoming' && branchId == incoming().toBranchId &&
+              existsAfter(/databases/$(database)/documents/branches/$(incoming().fromBranchId)/transfers/$(transferId)))
+          );
+        allow update: if isVerifiedUser() && isValidId(branchId) && isValidId(transferId) && isValidStockTransfer(incoming()) &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().fromBranchId == existing().fromBranchId &&
+          incoming().toBranchId == existing().toBranchId &&
+          incoming().direction == existing().direction &&
+          incoming().updatedAt == request.time &&
+          (existing().status == 'in_transit' || isAdmin()) &&
+          (
+            (incoming().status == 'received' && incoming().receivedByUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'receivedByUid', 'updatedAt']) &&
+              (isAdmin() || isBranchMember(existing().toBranchId))) ||
+            (incoming().status == 'cancelled' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+              (isAdmin() || isBranchMember(existing().fromBranchId))) ||
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'receivedByUid', 'notes', 'updatedAt']))
+          );
+        allow delete: if isAdmin() && isValidId(branchId) && isValidId(transferId);
+      }
+
+      // 7f. Branch Vouchers (Receipts / Payments)
+      match /vouchers/{voucherId} {
+        allow get: if isVerifiedUser() && isValidId(branchId) && isValidId(voucherId) && (isAdmin() || isBranchMember(branchId));
+        allow list: if isVerifiedUser() && isValidId(branchId) && (isAdmin() || isBranchMember(branchId));
+        allow create: if isVerifiedUser() && isValidId(branchId) && isValidId(voucherId) && isValidVoucher(incoming()) &&
+          incoming().branchId == branchId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/branches/$(branchId)) &&
+          (isAdmin() || isBranchMember(branchId));
+        allow update: if isAdmin() && isValidId(branchId) && isValidId(voucherId) && isValidVoucher(incoming()) &&
+          incoming().branchId == existing().branchId &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'voucherType', 'partyId', 'partyName', 'accountLedger', 'paymentMethod', 'amount', 'notes', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(branchId) && isValidId(voucherId);
+      }
+    }
+  }
+}
